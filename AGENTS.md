@@ -36,11 +36,11 @@ Open http://localhost:8000. `file://` doesn't work, because `loadModel`, `loadIm
 | `sketch.js` | `async setup()` and `draw()`, `orbitControl()`, light orbit, shader uniforms, the button actions and the exports |
 | `reactionDiffusion.js` | Gray-Scott on the CPU: `Float32Array` grids at 256², double-buffered, wrapping edges, values clamped to 0–1. Seeds, the brush, and the pattern presets (`PATTERNS`). Writes `t = clamp(A−B)` as gray into a `p5.Graphics` (`rd.field`) |
 | `palettes.js` | Palettes (`PALETTES`) and the `Skin` class: a 256-entry lookup table that maps `t` to a spot color with opacity, composited over a body color (solid, or `Jaguar_BaseColor.png` at 512² with its painted spots removed), plus the spot mask. `Skin.composite()` does this on the CPU for the preview and `Save texture` |
-| `jaguar.js` | Loads the OBJ, orients it upright, computes smooth normals |
+| `jaguar.js` | Loads the OBJ, orients it upright, computes smooth normals. `patternScaleMap()` finds the UV islands and gives each a pattern scale that evens out the spot size (`Even spot size`), as a 512² island-index map for the CPU and a gray `p5.Image` (scale × 128) for the shader |
 | `gui.js` | `params` (all panel state) and the lil-gui panel inside `#gui` (`new lil.GUI({ container })`), with folders for Pattern, Palette, Simulation, Mapping, Phong, View and Export. Presets and actions are buttons (`gui.add(obj, 'fnName')`), parameters are sliders, toggles are checkboxes, and the light color uses `addColor`. The Pattern and Phong folders show their equation (`addEquation`), and those sliders are labeled `Description (symbol)`, with the symbol as it appears in the equation. Above the GUI, the composited texture (a `p5.Graphics`) is shown as a live preview that the user can paint on (custom code, not lil-gui) |
 | `shaders/phong.{vert,frag}` | Phong: `Ka·tex + Kd·(N·L)·tex·Lc + Ks·(R·V)^n·Lc`, where `tex = skinColor(uv)` |
 
-**The palette lookup runs twice, and the two copies must stay in sync:** `Skin.composite()` in `palettes.js` (CPU) and `skinColor()` in `phong.frag` (GPU). The shader gets the field, the palette (256×2 image: color row, opacity row), the body coloring and the mask as separate textures. It looks up the palette after the GPU interpolates `t`, which keeps spot edges sharp at any magnification, and it reads body and mask at the unscaled UV so only the pattern repeats with `uUVScale`.
+**The palette lookup runs twice, and the two copies must stay in sync:** `Skin.composite()` in `palettes.js` (CPU) and `skinColor()` in `phong.frag` (GPU). The shader gets the field, the palette (256×2 image: color row, opacity row), the body coloring and the mask as separate textures. It looks up the palette after the GPU interpolates `t`, which keeps spot edges sharp at any magnification, and it reads body and mask at the unscaled UV so only the pattern repeats with `uUVScale`. The field coordinate, `uv × Spot scale × island scale` (the island scale only with `Even spot size`), is computed in three places that must agree: `skinColor()`, `Skin.composite()` (one sample table per island) and `paint()` in `sketch.js`.
 
 ## Gotchas
 - **p5 2.x:** there's no `preload()`. Use `await` inside `async setup()`.
@@ -50,10 +50,11 @@ Open http://localhost:8000. `file://` doesn't work, because `loadModel`, `loadIm
   - **Textures:** a `p5.Graphics` used as a texture is uploaded again every frame; a `p5.Image` only when it changes. So the static textures (palette, body, mask, original) are `p5.Image`s. Uploads are premultiplied, which is why the palette keeps color and opacity in separate opaque rows.
   - **Normals:** after replacing `geometry.vertexNormals`, set `geometry.dirtyFlags.vertexNormals = true`.
   - **`saveGif`** keeps every frame in memory and records at the sketch's frame rate, so `recordGif()` shrinks the canvas to 480px and sets 20 fps while it runs.
-- **The OBJ loader already flips V** (`1 − v`), so don't flip again. It fan-triangulates quads. Use `loadModel(path, { normalize: true, fileType: '.obj' })`: without `fileType`, p5 2.3.1 throws `s.toLowerCase is not a function` when given an options object.
+- **The OBJ loader already flips V** (`1 − v`), so don't flip again. Its `geometry.uvs` is a list of `[u, v]` pairs, not the flat list p5's own shapes use: call `.flat()` before indexing it. It fan-triangulates quads. Use `loadModel(path, { normalize: true, fileType: '.obj' })`: without `fileType`, p5 2.3.1 throws `s.toLowerCase is not a function` when given an options object.
 - **The model is Y-up, and p5's Y points down.** Rotate it to stand upright and check visually. The body runs along Z.
 - **The UVs are mirrored:** the left and right halves of the body share one flattened half pelt (the tail and a few small pieces are separate islands), which covers about 40% of the texture. The pattern flows continuously from head to legs and comes out symmetric on both sides.
   - The simulation's wrapping edges make the field periodic, so `uUVScale` with `textureWrap(REPEAT)` repeats it without seams.
+  - Texel density is even within the main island (±10%), but the tail island is 1.51× denser, so its spots came out a third smaller. `Even spot size` scales the field lookup per island (tail 0.66, main exactly 1). A per-cell diffusion change in the simulation can't do this, because `Spot scale` tiles the field and one cell lands on several parts of the body.
 - **`Jaguar_BaseColor.png` already has spots painted on it.** `removeSpots()` in `palettes.js` fills them in at load time to get the bare body coloring. The `Original` palette shows the untouched texture.
 - **Spot patterns only keep isolated spots.** With the `Jaguar` and `Leopard` parameters, a large patch of B, a continuous stroke, or seeds closer than about 16 cells use up their A and die. Seeds are small squares (6 cells at most) and the brush plants separate soft spots (`ReactionDiffusion.paint`).
 - **The model's normals are flat** (low-poly). For smooth normals, average the normals of vertices that share a position, **without welding them**. `computeNormals(SMOOTH)` welds vertices and breaks the UVs.
@@ -80,6 +81,7 @@ Open http://localhost:8000. `file://` doesn't work, because `loadModel`, `loadIm
 2. With the `Original` palette, the PNG maps correctly: the nose is pink and the belly is cream. This confirms the V coordinate isn't flipped twice.
 3. The rosettes form within a few seconds and cover the body.
 4. The highlight follows the orbiting light and stays fixed while the camera orbits. Ks=0 removes the highlight.
-5. Every control has a live effect, and painting on the preview adds spots in the matching place on the body.
+5. Every control has a live effect, and painting on the preview adds spots in the matching place on the body (also on the tail).
+   With `Even spot size` on, the tail's spots are as big as the back's; off, they shrink.
 6. Each export (Screenshot, Save texture, Record GIF) downloads a file.
 7. The frame rate stays at about 60 fps.

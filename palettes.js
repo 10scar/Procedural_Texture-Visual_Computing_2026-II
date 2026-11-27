@@ -204,8 +204,12 @@ const ORIGINAL_SIZE = 1024; // resolution of the original texture on the model
 // Holds the palette and the body coloring, as typed arrays for the CPU and as
 // p5.Images for the shader.
 class Skin {
-  // `base` is the model's original texture (p5.Image).
-  constructor(base) {
+  // `base` is the model's original texture (p5.Image), and `patternScale`
+  // the model's island scale map (patternScaleMap() in jaguar.js), made at
+  // BODY_SIZE.
+  constructor(base, patternScale) {
+    this.patternScale = patternScale;
+
     // Original texture, scaled down so it doesn't shimmer without mipmaps.
     this.originalImage = createImage(ORIGINAL_SIZE, ORIGINAL_SIZE);
     this.originalImage.copy(base, 0, 0, base.width, base.height, 0, 0, ORIGINAL_SIZE, ORIGINAL_SIZE);
@@ -249,28 +253,35 @@ class Skin {
   }
 
   // Composite the skin texture on the CPU into `out`, a Uint32Array view of
-  // size x size RGBA pixels. `rd` is the simulation, `scale` repeats its
-  // pattern over the body, and the two flags are the panel's checkboxes.
+  // size x size RGBA pixels. `rd` is the simulation. The options are the
+  // panel's settings: `scale` repeats the pattern over the body,
+  // `useOriginalBody` and `useMask` are the checkboxes of the same name, and
+  // `evenSize` scales the pattern on each UV island to the same spot size.
   //
   // This is the same math as skinColor() in shaders/phong.frag.
-  composite(out, size, rd, scale, useOriginalBody, useMask) {
+  composite(out, size, rd, { scale, useOriginalBody, useMask, evenSize }) {
     const { lut, body, mask } = this;
+    const island = this.patternScale.index;
     const [solidR, solidG, solidB] = this.palette.body;
     const n = rd.size, t = rd.t;
-    const { cell0, cell1, weight, bodyCell } = this.sampleTable(size, n, scale);
+    const tables = this.sampleTables(size, n, scale, evenSize);
+    const bodyCell = tables[0].bodyCell;
 
     for (let y = 0; y < size; y++) {
-      const row0 = cell0[y] * n, row1 = cell1[y] * n, wy = weight[y];
       const bodyRow = bodyCell[y] * BODY_SIZE;
 
       for (let x = 0; x < size; x++) {
-        // t, blended between the four nearest cells of the field.
+        const bi = bodyRow + bodyCell[x];
+
+        // t, blended between the four nearest cells of the field, which
+        // depend on the island this pixel belongs to.
+        const { cell0, cell1, weight } = tables[island[bi]];
+        const row0 = cell0[y] * n, row1 = cell1[y] * n, wy = weight[y];
         const c0 = cell0[x], c1 = cell1[x], wx = weight[x];
         const top = t[row0 + c0] + (t[row0 + c1] - t[row0 + c0]) * wx;
         const bot = t[row1 + c0] + (t[row1 + c1] - t[row1 + c0]) * wx;
         let ti = (top + (bot - top) * wy) | 0;
 
-        const bi = bodyRow + bodyCell[x];
         if (useMask) {
           ti += ((255 - mask[bi]) * MASK_SHIFT) >> 8;
           if (ti > 255) ti = 255;
@@ -290,29 +301,35 @@ class Skin {
     }
   }
 
-  // For each output column (or row, the texture is square): the two field
-  // cells to blend between, the blend weight, and the body-coloring cell.
-  // The field wraps. Cached, so compositing every frame allocates nothing.
-  sampleTable(size, n, scale) {
-    const c = this.table;
-    if (c && c.size === size && c.n === n && c.scale === scale) return c;
+  // One sample table per UV island (see sampleTable()), for the island's
+  // scale times `scale`. Cached, so compositing every frame allocates nothing.
+  sampleTables(size, n, scale, evenSize) {
+    const c = this.tables;
+    if (c && c.size === size && c.n === n && c.scale === scale && c.evenSize === evenSize) return c.list;
 
-    const table = {
-      size, n, scale,
-      cell0: new Int32Array(size),
-      cell1: new Int32Array(size),
-      weight: new Float32Array(size),
-      bodyCell: new Int32Array(size),
-    };
-    for (let i = 0; i < size; i++) {
-      const pos = ((i + 0.5) / size) * scale * n - 0.5;
-      const cell = Math.floor(pos);
-      table.cell0[i] = ((cell % n) + n) % n;
-      table.cell1[i] = (((cell + 1) % n) + n) % n;
-      table.weight[i] = pos - cell;
-      table.bodyCell[i] = Math.floor(((i + 0.5) / size) * BODY_SIZE);
-    }
-    this.table = table;
-    return table;
+    const list = Array.from(this.patternScale.scales, (s) => sampleTable(size, n, scale * (evenSize ? s : 1)));
+    this.tables = { size, n, scale, evenSize, list };
+    return list;
   }
+}
+
+// For each output column (or row, the texture is square): the two field cells
+// to blend between, the blend weight, and the body-coloring cell. The field
+// wraps, and `scale` repeats it over the texture.
+function sampleTable(size, n, scale) {
+  const table = {
+    cell0: new Int32Array(size),
+    cell1: new Int32Array(size),
+    weight: new Float32Array(size),
+    bodyCell: new Int32Array(size),
+  };
+  for (let i = 0; i < size; i++) {
+    const pos = ((i + 0.5) / size) * scale * n - 0.5;
+    const cell = Math.floor(pos);
+    table.cell0[i] = ((cell % n) + n) % n;
+    table.cell1[i] = (((cell + 1) % n) + n) % n;
+    table.weight[i] = pos - cell;
+    table.bodyCell[i] = Math.floor(((i + 0.5) / size) * BODY_SIZE);
+  }
+  return table;
 }
