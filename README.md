@@ -117,10 +117,12 @@ Cambiando solo *f* y *k* aparecen patrones muy distintos:
 
 | Patrón | *f* | *k* |
 |---|---|---|
-| `Jaguar` (rosetas) | 0.0367 | 0.0649 |
+| `Jaguar` (rosetas) | 0.025 | 0.0575 |
 | `Leopard` (manchas pequeñas) | 0.030 | 0.062 |
 | `Stripes` (rayas / laberinto) | 0.029 | 0.057 |
 | `Coral` | 0.0545 | 0.062 |
+
+**Cómo se eligió `Jaguar`.** Se comparó contra la textura pintada del modelo: en el lomo, el 38 % es negro, el 22 % marrón y el 40 % piel sin manchas. Las manchas redondas del régimen de manchas típico (*f* = 0.0367, *k* = 0.0649) dejaban más de dos tercios del lomo sin manchas y parecían un estampado de lunares. Un barrido de *f* y *k* mostró que, justo en el borde entre el régimen de manchas y el de gusanos, salen manchas irregulares muy juntas, alargadas o con forma de maní, como las rosetas de un jaguar. Con la paleta `Jaguar` y `Spot scale` = 2.4, el lomo queda en 41 % negro, 19 % marrón y 40 % sin manchas. El patrón llena el cuerpo en unos 3 s y luego sigue evolucionando despacio: tras uno o dos minutos las manchas se vuelven más redondas. `Pause` lo congela.
 
 ## Implementación
 
@@ -143,9 +145,9 @@ Con $t = \mathrm{clamp}(A - B)$, cada paleta asigna a *t* un color de mancha con
 
 - *t* alto (fondo): transparente, se ve el color del cuerpo.
 - *t* medio (borde de la mancha): negro.
-- *t* bajo (centro, donde B es máximo): naranja oscuro.
+- *t* bajo (centro, donde B es máximo): marrón, el color medido en los centros de las rosetas de la textura pintada.
 
-El resultado es un anillo negro con centro naranja: la roseta del jaguar. Ese color se compone sobre el color del cuerpo, que es un color sólido de la paleta o, con `Use original body coloring`, la coloración original del modelo.
+El resultado es un anillo negro con centro marrón: la roseta del jaguar. Las transiciones entre franjas son cortas, para que los bordes queden nítidos. Ese color se compone sobre el color del cuerpo, que es un color sólido de la paleta o, con `Use original body coloring`, la coloración original del modelo.
 
 **Coloración original sin manchas.** La textura original ya trae sus manchas pintadas, así que al cargar se le quitan: los píxeles negros y los marrones de las rosetas se rellenan desde sus bordes con el color de los vecinos y luego se suavizan. Queda solo la coloración del cuerpo (lomo dorado, vientre crema, nariz rosada), y sobre ella van las manchas de la simulación.
 
@@ -157,7 +159,7 @@ El resultado es un anillo negro con centro naranja: la roseta del jaguar. Ese co
 
 El modelo tiene las UV **en espejo**: las mitades izquierda y derecha del cuerpo comparten el mismo despliegue, que es media piel extendida (la cabeza arriba a la izquierda, el lomo en diagonal, las patas hacia los lados), con la cola y algunas piezas pequeñas en islas aparte. Por eso el patrón, que crece en espacio UV, fluye continuo de la cabeza a las patas y sale simétrico a ambos lados, como en un animal real.
 
-`Spot scale` multiplica las UV con las que se lee el campo de la simulación. Como el campo es periódico, repetirlo no crea costuras. La coloración del cuerpo y la máscara se leen con las UV sin escalar, porque pertenecen al cuerpo y no al patrón.
+`Spot scale` multiplica las UV con las que se lee el campo de la simulación. Como el campo es periódico, repetirlo no crea costuras, y como ninguna isla UV cruza el borde 0/1 de la textura, la escala no tiene que ser entera. La coloración del cuerpo y la máscara se leen con las UV sin escalar, porque pertenecen al cuerpo y no al patrón.
 
 **Tamaño parejo de las manchas (`Even spot size`).** El patrón crece en espacio UV, así que una mancha ocupa más o menos los mismos téxeles en todas partes. Pero no todas las islas UV tienen la misma densidad de téxeles:
 

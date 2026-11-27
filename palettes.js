@@ -12,17 +12,20 @@
 
 // Each stop is [t, r, g, b, opacity]. Colors are 0-255, opacity is 0-1.
 const PALETTES = {
-  // Black ring with a dark orange center: a jaguar rosette.
+  // Black ring with a brown center: a jaguar rosette. The colors and the
+  // bands are matched to the model's painted texture, which on its back is
+  // about 38% black, 22% brown and 40% bare skin. The short ramps keep the
+  // edges crisp.
   Jaguar: {
     body: [226, 160, 62],
     originalBody: true,
     stops: [
-      [0.00, 172, 96, 30, 1],
-      [0.09, 172, 96, 30, 1],
-      [0.17, 14, 10, 8, 1],
-      [0.50, 14, 10, 8, 1],
-      [0.60, 14, 10, 8, 0],
-      [1.00, 14, 10, 8, 0],
+      [0.00, 151, 98, 56, 1],
+      [0.18, 151, 98, 56, 1],
+      [0.21, 10, 7, 5, 1],
+      [0.64, 10, 7, 5, 1],
+      [0.67, 10, 7, 5, 0],
+      [1.00, 10, 7, 5, 0],
     ],
   },
   // Black coat. The rosettes are still there, only a little darker.
@@ -31,10 +34,10 @@ const PALETTES = {
     originalBody: false,
     stops: [
       [0.00, 30, 28, 34, 1],
-      [0.09, 30, 28, 34, 1],
-      [0.17, 6, 6, 9, 1],
-      [0.50, 6, 6, 9, 1],
-      [0.60, 6, 6, 9, 0],
+      [0.18, 30, 28, 34, 1],
+      [0.21, 6, 6, 9, 1],
+      [0.64, 6, 6, 9, 1],
+      [0.67, 6, 6, 9, 0],
       [1.00, 6, 6, 9, 0],
     ],
   },
@@ -44,10 +47,10 @@ const PALETTES = {
     originalBody: false,
     stops: [
       [0.00, 150, 146, 140, 1],
-      [0.09, 150, 146, 140, 1],
-      [0.17, 44, 44, 50, 1],
-      [0.50, 44, 44, 50, 1],
-      [0.60, 44, 44, 50, 0],
+      [0.18, 150, 146, 140, 1],
+      [0.21, 44, 44, 50, 1],
+      [0.64, 44, 44, 50, 1],
+      [0.67, 44, 44, 50, 0],
       [1.00, 44, 44, 50, 0],
     ],
   },

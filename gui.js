@@ -20,7 +20,7 @@ const params = {
   paused: false,
 
   // Mapping
-  spotScale: 2,
+  spotScale: 2.4,
   evenSpotSize: true,
   smoothNormals: true,
 

@@ -2,7 +2,7 @@
 
 Project rules, architecture and gotchas are in `AGENTS.md`; read it first. This file holds the current work plan.
 
-**Never commit or push.** The user commits manually. Leave changes in the working tree and say what to review.
+**Never commit or push.** The user commits manually. Leave changes in the working tree, say what to review, and at the end of every big update suggest the commit message. Match the repo's style: Spanish, one line, starting with a third-person verb ("Agrega…", "Implementa…"), with no co-author line. If the update mixes unrelated changes, give one message per commit and list each one's files.
 
 ## Plan: make the reaction-diffusion skin look closer to the painted jaguar
 
@@ -20,6 +20,7 @@ The goal is "clearly closer", not a copy: the pattern must still come from our G
 The uncommitted `Even spot size` change (per-UV-island lookup scale, `patternScaleMap()` in `jaguar.js`) is in the working tree. Keep it as the base. Phase B replaces its lookup scaling with per-cell diffusion, reusing its island rasterization and density measurement. If the user discards it with `git checkout .`, Phase B rebuilds that part.
 
 ### Phase A: retune pattern and palette (low effort, biggest win)
+**Status: implemented, uncommitted, waiting for the user's review (gate 6).** Result: `Jaguar` f 0.025 / k 0.0575, palette brown (151, 98, 56) for t < 0.18, black 0.21–0.64, transparent from 0.67 (same bands for `Panther` and `Snow Leopard`), `Spot scale` default **2.4**, not 1: the new blobs are bigger in field cells than the old spots. Back coverage 41/19/40 against the painted 38/22/40. Not reached in A: broken rings and the region hierarchy (legs and neck still show outlined rosettes). The harness is in `.claude/tune/` (`harness.js`, `sweep.sh`, `app.html` + `probe.js` for headless app shots).
 1. **Tuning harness, outside the repo** (in `.claude/`, which is git-ignored). A Node script loads `reactionDiffusion.js` and `palettes.js` with `vm` (as was done to benchmark `Skin.composite`), runs N steps, composites with the real LUT, and writes a PNG. Use Node `zlib` for the PNG; PIL isn't installed. It also prints the black, brown and bare coverage of the result, so candidates are judged by the numbers above, not by eye alone.
 2. **`Spot scale` default 1** (`params.spotScale` in `gui.js`). Keep the slider, maybe 0.5–2.
 3. **New f/k for the `Jaguar` preset** (`PATTERNS` in `reactionDiffusion.js`). Search the band between spots and worms (about f 0.026–0.036, k 0.057–0.063) for big, irregular, tightly packed blobs that stay stable. Target about 55–60% ink on the back once the palette is applied.
@@ -28,7 +29,8 @@ The uncommitted `Even spot size` change (per-UV-island lookup scale, `patternSca
 6. **Gate:** show the user before/after screenshots next to `Original`, then go on to B only with their OK.
 
 ### Phase B: different parameters per body region (medium effort, gets the hierarchy)
-Only valid with the field read at one scale (each cell lands on exactly one place on the body), so `Spot scale` stops tiling the field:
+Only valid with the field read at one scale (each cell lands on exactly one place on the body), so `Spot scale` stops tiling the field.
+**Resolution risk found in A:** a `Jaguar` blob is about 21 cells across at D = 1, and the look needs it 2.4× smaller on the body. Untiled at 256², that's about 9 cells per blob with a ring about 2 cells thick. Prototype it in the harness first. If it's too coarse, a larger grid costs about (N/256)² in time (384² ≈ 2.25×, over the frame budget at 10 steps/frame), so the fallback is fewer steps per frame or keeping tiling and applying regions only to the palette/mask.
 1. **Per-cell parameter arrays** in `ReactionDiffusion`: `f`, `k` and a spot-size factor `s` (`Float32Array`, 256²), plus a uniform fast path when they're constant. Spot size goes as √(D / reaction rate). For each cell, use local time stepping with `dt = min(1, 1/s²)`: diffusion weight `dt·s²`, reaction weight `dt`. This keeps `D·dt` ≤ 1 (explicit Euler is stable for D ≲ 1.25 with this stencil), and steady patterns don't depend on dt. Keep the loop allocation-free. Measure: the target is about 60 fps (10 steps ≤ ~9 ms on the i5 in powersave).
 2. **Region map from the painted texture** (built at load time next to `buildSpotMask()` in `palettes.js`, reusing `isInk()`):
    - rosette weight = blurred density of brown ink (the rosette centers), so rosettes go on the back and flanks
@@ -66,4 +68,4 @@ Suggested overall order: Phase A → 5 → Phase B → 3 or 7 → 6, 9, 11 → C
 - The palette and field-coordinate math lives in `skinColor()` (`shaders/phong.frag`), `Skin.composite()` and `paint()` (`sketch.js`). Keep all three in agreement.
 - Regenerate `docs/screenshots/` (760×470 canvas at the default view, texture at 1024²) once the look settles.
 - Verify: headless Chromium (`chromium --headless=new --use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=9000`, with a probe page using `<base href="/">` under `.claude/`), console clean, painting lands under the cursor, fps about 60, plus AGENTS.md's Verify list.
-- No commits. Delete temporary files afterwards.
+- No commits; finish with the suggested commit message(s). Delete temporary files afterwards.
