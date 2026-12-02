@@ -19,7 +19,7 @@ const SPOT_SETTLE = 400;
 
 // Pattern presets. Only f (feed) and k (kill) change between them.
 const PATTERNS = {
-  Jaguar: { f: 0.0367, k: 0.0649 },  // rosettes: spots that split until they fill the skin
+  Jaguar: { f: 0.025, k: 0.0575 },   // irregular blobs packed tight, between spots and worms: rosettes
   Leopard: { f: 0.030, k: 0.062 },   // small, tightly packed spots
   Stripes: { f: 0.029, k: 0.057 },   // stripes that fold into a maze
   Coral: { f: 0.0545, k: 0.062 },    // branching coral growth

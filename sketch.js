@@ -41,7 +41,7 @@ async function setup() {
 
   rd = new ReactionDiffusion(GRID);
   rd.createField();
-  skin = new Skin(base);
+  skin = new Skin(base, patternScaleMap(jaguar.geometry, BODY_SIZE));
   jaguar.setSmooth(params.smoothNormals);
 
   preview = createGraphics(GRID, GRID);
@@ -99,8 +99,10 @@ function draw() {
   phong.setUniform('uBody', skin.bodyImage);
   phong.setUniform('uMask', skin.maskImage);
   phong.setUniform('uOriginal', skin.originalImage);
+  phong.setUniform('uPatternScale', skin.patternScale.image);
   phong.setUniform('uBodyColor', skin.palette.body.map((c) => c / 255));
   phong.setUniform('uUVScale', params.spotScale);
+  phong.setUniform('uEvenSpots', params.evenSpotSize);
   phong.setUniform('uUseBody', params.useOriginalBody);
   phong.setUniform('uUseMask', params.spotMask);
   phong.setUniform('uShowOriginal', !!skin.palette.showOriginal);
@@ -135,8 +137,18 @@ function updatePreview() {
     ctx.drawImage(skin.originalImage.canvas, 0, 0, GRID, GRID);
     return;
   }
-  skin.composite(previewPixels, GRID, rd, params.spotScale, params.useOriginalBody, params.spotMask);
+  skin.composite(previewPixels, GRID, rd, compositeOptions());
   ctx.putImageData(previewImage, 0, 0);
+}
+
+// The panel settings that Skin.composite() needs.
+function compositeOptions() {
+  return {
+    scale: params.spotScale,
+    useOriginalBody: params.useOriginalBody,
+    useMask: params.spotMask,
+    evenSize: params.evenSpotSize,
+  };
 }
 
 function updateStats() {
@@ -151,8 +163,10 @@ function updateStats() {
 // Brush of the texture preview: adds chemical B around (u, v).
 function paint(u, v) {
   // The preview shows the texture as it lies on the body, where the pattern
-  // repeats spotScale times. Go back to the coordinates of the field.
-  rd.paint(u * params.spotScale, v * params.spotScale, params.brushSize);
+  // repeats spotScale times (times the island's scale, with Even spot size).
+  // Go back to the coordinates of the field.
+  const scale = params.spotScale * (params.evenSpotSize ? skin.patternScale.at(u, v) : 1);
+  rd.paint(u * scale, v * scale, params.brushSize);
   textureDirty = true;
 }
 
@@ -212,8 +226,7 @@ function saveTexture() {
     ctx.drawImage(skin.originalImage.canvas, 0, 0, SAVE_SIZE, SAVE_SIZE);
   } else {
     const image = ctx.createImageData(SAVE_SIZE, SAVE_SIZE);
-    skin.composite(new Uint32Array(image.data.buffer), SAVE_SIZE, rd,
-      params.spotScale, params.useOriginalBody, params.spotMask);
+    skin.composite(new Uint32Array(image.data.buffer), SAVE_SIZE, rd, compositeOptions());
     ctx.putImageData(image, 0, 0);
   }
   saveCanvas(canvas, 'jaguar-texture', 'png');

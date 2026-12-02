@@ -19,8 +19,10 @@ uniform sampler2D uPalette;  // 256x2: row 0 is the spot color, row 1 its opacit
 uniform sampler2D uBody;     // the model's original coloring, without its spots
 uniform sampler2D uMask;     // where spots show in full (1) or shrink (toward 0)
 uniform sampler2D uOriginal; // the model's original texture
+uniform sampler2D uPatternScale; // pattern scale of each UV island, * 128 / 255
 uniform vec3 uBodyColor;     // solid body color of the palette
 uniform float uUVScale;      // how many times the pattern repeats over the body
+uniform bool uEvenSpots;     // scale each UV island to the same spot size
 uniform bool uUseBody;       // body color from uBody instead of uBodyColor
 uniform bool uUseMask;
 uniform bool uShowOriginal;
@@ -42,10 +44,16 @@ out vec4 fragColor;
 // texels, so the edge of a spot stays sharp however much the texture is
 // magnified. The pattern repeats with uUVScale, but the body coloring and
 // the mask belong to the body, so they are read at the unscaled UV.
+//
+// With uEvenSpots, each UV island also scales the pattern by its own factor
+// (patternScaleMap() in jaguar.js), so spots come out the same size on the
+// tail, whose UVs are denser, as on the body.
 vec3 skinColor(vec2 uv) {
   if (uShowOriginal) return texture(uOriginal, uv).rgb;
 
-  float t = texture(uField, uv * uUVScale).r;
+  float scale = uUVScale;
+  if (uEvenSpots) scale *= texture(uPatternScale, uv).r * (255.0 / 128.0);
+  float t = texture(uField, uv * scale).r;
   if (uUseMask) t = min(t + (1.0 - texture(uMask, uv).r), 1.0);
 
   // Sample the palette at the center of its texel.

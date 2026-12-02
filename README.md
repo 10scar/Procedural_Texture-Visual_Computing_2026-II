@@ -63,6 +63,7 @@ Los controles están en un panel de [lil-gui](https://lil-gui.georgealways.com/)
 | `Seed mode` (`Random spots`, `Center blob`, `Noise`) + `Reseed` | Reinicia la simulación con una nueva semilla del tipo elegido |
 | `Pause` / `Play` | Congela o reanuda la simulación |
 | `Spot scale` | Cuántas veces se repite el patrón sobre el modelo: más alto, manchas más pequeñas; por debajo de 1, más grandes |
+| `Even spot size` | Ajusta la escala del patrón en cada isla UV para que las manchas tengan el mismo tamaño en todo el cuerpo. Sin esto, las de la cola salen un tercio más pequeñas |
 | `Smooth normals` | Normales suavizadas o facetadas |
 | `Ambient (Ka)` · `Diffuse (Kd)` · `Specular (Ks)` | Coeficientes de Phong: luz ambiental, difusa y especular |
 | `Shininess (n)` | Exponente del brillo: más alto, brillo más pequeño y concentrado |
@@ -116,10 +117,12 @@ Cambiando solo *f* y *k* aparecen patrones muy distintos:
 
 | Patrón | *f* | *k* |
 |---|---|---|
-| `Jaguar` (rosetas) | 0.0367 | 0.0649 |
+| `Jaguar` (rosetas) | 0.025 | 0.0575 |
 | `Leopard` (manchas pequeñas) | 0.030 | 0.062 |
 | `Stripes` (rayas / laberinto) | 0.029 | 0.057 |
 | `Coral` | 0.0545 | 0.062 |
+
+**Cómo se eligió `Jaguar`.** Se comparó contra la textura pintada del modelo: en el lomo, el 38 % es negro, el 22 % marrón y el 40 % piel sin manchas. Las manchas redondas del régimen de manchas típico (*f* = 0.0367, *k* = 0.0649) dejaban más de dos tercios del lomo sin manchas y parecían un estampado de lunares. Un barrido de *f* y *k* mostró que, justo en el borde entre el régimen de manchas y el de gusanos, salen manchas irregulares muy juntas, alargadas o con forma de maní, como las rosetas de un jaguar. Con la paleta `Jaguar` y `Spot scale` = 2.4, el lomo queda en 41 % negro, 19 % marrón y 40 % sin manchas. El patrón llena el cuerpo en unos 3 s y luego sigue evolucionando despacio: tras uno o dos minutos las manchas se vuelven más redondas. `Pause` lo congela.
 
 ## Implementación
 
@@ -142,21 +145,31 @@ Con $t = \mathrm{clamp}(A - B)$, cada paleta asigna a *t* un color de mancha con
 
 - *t* alto (fondo): transparente, se ve el color del cuerpo.
 - *t* medio (borde de la mancha): negro.
-- *t* bajo (centro, donde B es máximo): naranja oscuro.
+- *t* bajo (centro, donde B es máximo): marrón, el color medido en los centros de las rosetas de la textura pintada.
 
-El resultado es un anillo negro con centro naranja: la roseta del jaguar. Ese color se compone sobre el color del cuerpo, que es un color sólido de la paleta o, con `Use original body coloring`, la coloración original del modelo.
+El resultado es un anillo negro con centro marrón: la roseta del jaguar. Las transiciones entre franjas son cortas, para que los bordes queden nítidos. Ese color se compone sobre el color del cuerpo, que es un color sólido de la paleta o, con `Use original body coloring`, la coloración original del modelo.
 
 **Coloración original sin manchas.** La textura original ya trae sus manchas pintadas, así que al cargar se le quitan: los píxeles negros y los marrones de las rosetas se rellenan desde sus bordes con el color de los vecinos y luego se suavizan. Queda solo la coloración del cuerpo (lomo dorado, vientre crema, nariz rosada), y sobre ella van las manchas de la simulación.
 
 **Máscara de manchas.** De esa coloración sale también `Spot mask`: en las zonas poco saturadas (vientre, patas, cara) se le suma un valor a *t* antes de consultar la tabla. Eso encoge las manchas hasta dejar solo su núcleo, que cae en la franja negra de la paleta. El resultado son puntos negros sólidos, como en un jaguar real, que tiene rosetas en el lomo y puntos en el vientre y las patas.
 
-**La tabla se consulta dos veces.** En la CPU ([`palettes.js`](palettes.js)) para la vista previa y para `Save texture`, y por píxel en el fragment shader para el modelo. En el shader la GPU interpola *t* entre téxeles **antes** de consultar la paleta, así que el borde de cada mancha queda nítido aunque la textura de 256×256 se vea muy ampliada. El shader recibe por separado el campo *t*, la paleta, la coloración del cuerpo y la máscara.
+**La tabla se consulta dos veces.** En la CPU ([`palettes.js`](palettes.js)) para la vista previa y para `Save texture`, y por píxel en el fragment shader para el modelo. En el shader la GPU interpola *t* entre téxeles **antes** de consultar la paleta, así que el borde de cada mancha queda nítido aunque la textura de 256×256 se vea muy ampliada. El shader recibe por separado el campo *t*, la paleta, la coloración del cuerpo, la máscara y el mapa de escala por isla (ver abajo).
 
 ### Mapeo UV
 
 El modelo tiene las UV **en espejo**: las mitades izquierda y derecha del cuerpo comparten el mismo despliegue, que es media piel extendida (la cabeza arriba a la izquierda, el lomo en diagonal, las patas hacia los lados), con la cola y algunas piezas pequeñas en islas aparte. Por eso el patrón, que crece en espacio UV, fluye continuo de la cabeza a las patas y sale simétrico a ambos lados, como en un animal real.
 
-`Spot scale` multiplica las UV con las que se lee el campo de la simulación. Como el campo es periódico, repetirlo no crea costuras. La coloración del cuerpo y la máscara se leen con las UV sin escalar, porque pertenecen al cuerpo y no al patrón.
+`Spot scale` multiplica las UV con las que se lee el campo de la simulación. Como el campo es periódico, repetirlo no crea costuras, y como ninguna isla UV cruza el borde 0/1 de la textura, la escala no tiene que ser entera. La coloración del cuerpo y la máscara se leen con las UV sin escalar, porque pertenecen al cuerpo y no al patrón.
+
+**Tamaño parejo de las manchas (`Even spot size`).** El patrón crece en espacio UV, así que una mancha ocupa más o menos los mismos téxeles en todas partes. Pero no todas las islas UV tienen la misma densidad de téxeles:
+
+| Isla UV | Parte de la superficie | Téxeles por unidad de longitud (relativo al cuerpo) |
+|---|---|---|
+| Cuerpo (cabeza, lomo y patas) | 90 % | 1 (varía ±10 % dentro de la isla) |
+| Cola | 7 % | 1.51 |
+| Orejas y almohadillas | 3 % | 1.02–1.16 |
+
+Sin corrección, las manchas de la cola salen un tercio más pequeñas que las del lomo. Al cargar el modelo, `patternScaleMap()` ([`jaguar.js`](jaguar.js)) agrupa las caras en islas, compara el área de cada isla en el modelo con su área en UV y le da a cada una un factor de escala que iguala su densidad a la de la isla más grande: 1 para el cuerpo y 0.66 para la cola. Ese factor se multiplica por `Spot scale` al leer el campo, tanto en el shader como en la composición en CPU y en el pincel. Como los bordes de las islas ya son costuras de la textura, escalar cada isla por separado no agrega costuras nuevas.
 
 ### Normales suavizadas
 
@@ -221,7 +234,7 @@ JavaScript sin build:
 ├── sketch.js             setup/draw, cámara, luz y uniforms del shader
 ├── reactionDiffusion.js  Simulación Gray-Scott y textura
 ├── palettes.js           Paletas y composición sobre el color del cuerpo
-├── jaguar.js             Carga del OBJ, orientación y normales suavizadas
+├── jaguar.js             Carga del OBJ, orientación, normales suavizadas y escala por isla UV
 ├── gui.js                Panel lil-gui y vista previa de la textura
 ├── shaders/              phong.vert y phong.frag
 ├── assets/

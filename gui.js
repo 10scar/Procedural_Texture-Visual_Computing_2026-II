@@ -20,7 +20,8 @@ const params = {
   paused: false,
 
   // Mapping
-  spotScale: 2,
+  spotScale: 2.4,
+  evenSpotSize: true,
   smoothNormals: true,
 
   // Phong
@@ -116,6 +117,7 @@ function buildGui(actions) {
   // --- Mapping ---
   const mapping = gui.addFolder('Mapping');
   mapping.add(params, 'spotScale', 0.5, 4, 0.1).name('Spot scale').onChange(changed);
+  mapping.add(params, 'evenSpotSize').name('Even spot size').onChange(changed);
   mapping.add(params, 'smoothNormals').name('Smooth normals').onChange(actions.setSmoothNormals);
 
   // --- Phong ---
